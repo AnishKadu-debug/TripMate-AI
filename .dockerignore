@@ -1,7 +1,12 @@
 # Environments
+.env
 .venv
 env/
 venv/
 ENV/
 env.bak/
 venv.bak/
+
+# Version control & caches
+.git
+__pycache__/
