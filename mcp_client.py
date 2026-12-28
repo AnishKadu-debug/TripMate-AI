@@ -32,7 +32,30 @@ OPENWEATHER_API_KEY = os.getenv("OPENWEATHER_API_KEY")
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 
 WEATHER_SERVER_PATH = BASE_DIR / "custom_weather_mcp_server.py"
-UVX_COMMAND = shutil.which("uvx") or "uvx"
+
+
+def resolve_uvx_command() -> str | None:
+    """Locate uvx on PATH or alongside the active Python executable."""
+
+    which_uvx = shutil.which("uvx")
+    if which_uvx:
+        return which_uvx
+
+    exe_name = "uvx.exe" if os.name == "nt" else "uvx"
+    candidates = [
+        Path(sys.executable).resolve().parent / exe_name,
+        Path(sys.prefix).resolve()
+        / ("Scripts" if os.name == "nt" else "bin")
+        / exe_name,
+    ]
+    for candidate in candidates:
+        if candidate.is_file():
+            return str(candidate)
+
+    return None
+
+
+UVX_COMMAND = resolve_uvx_command() or "uvx"
 
 
 def _require_env(name: str, value: str | None) -> str:
@@ -66,7 +89,7 @@ def _subprocess_env(**updates: str | None) -> dict[str, str]:
 # =========================================================
 
 llm = ChatGroq(
-    model="llama-3.3-70b-versatile",
+    model="openai/gpt-oss-120b",
     api_key=_require_env("GROQ_API_KEY", GROQ_API_KEY),
 )
 
@@ -138,7 +161,7 @@ async def _get_server_tool(
             AVIATION_STACK_API_KEY,
         )
 
-        if shutil.which("uvx") is None:
+        if resolve_uvx_command() is None:
             raise RuntimeError(
                 "uvx was not found. Install uv, reopen the terminal, "
                 "activate the travel environment, and run "

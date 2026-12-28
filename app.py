@@ -8,13 +8,12 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 
-from backend import run_travel_agent, resume_travel_agent
-
-# This is kept from the original project to allow the existing synchronous
-# agent functions to call async MCP helpers inside FastAPI.
-import nest_asyncio
-
-nest_asyncio.apply()
+from backend import (
+    InvalidApprovalStateError,
+    ThreadNotFoundError,
+    resume_travel_agent,
+    run_travel_agent,
+)
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -57,7 +56,7 @@ async def home(request: Request):
 
 
 @app.post("/api/travel")
-async def travel_planner(request_data: TravelRequest):
+def travel_planner(request_data: TravelRequest):
     try:
         user_message = request_data.message.strip()
 
@@ -82,6 +81,24 @@ async def travel_planner(request_data: TravelRequest):
             }
         )
 
+    except ThreadNotFoundError as exc:
+        return JSONResponse(
+            status_code=404,
+            content={
+                "success": False,
+                "error": str(exc),
+            },
+        )
+
+    except (InvalidApprovalStateError, ValueError) as exc:
+        return JSONResponse(
+            status_code=400,
+            content={
+                "success": False,
+                "error": str(exc),
+            },
+        )
+
     except Exception as exc:
         print("ERROR:", exc)
         traceback.print_exc()
@@ -96,7 +113,7 @@ async def travel_planner(request_data: TravelRequest):
 
 
 @app.post("/api/travel/approve")
-async def approve_travel_plan(request_data: ApprovalRequest):
+def approve_travel_plan(request_data: ApprovalRequest):
     try:
         if not request_data.approved and not request_data.feedback.strip():
             return JSONResponse(
@@ -118,6 +135,24 @@ async def approve_travel_plan(request_data: ApprovalRequest):
                 "success": True,
                 **result,
             }
+        )
+
+    except ThreadNotFoundError as exc:
+        return JSONResponse(
+            status_code=404,
+            content={
+                "success": False,
+                "error": str(exc),
+            },
+        )
+
+    except (InvalidApprovalStateError, ValueError) as exc:
+        return JSONResponse(
+            status_code=400,
+            content={
+                "success": False,
+                "error": str(exc),
+            },
         )
 
     except Exception as exc:

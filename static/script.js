@@ -1,4 +1,6 @@
-let currentThreadId = localStorage.getItem("travel_thread_id") || null;
+// Keep active thread in memory per draft so completed/blocked/reloaded pages start fresh.
+localStorage.removeItem("travel_thread_id");
+let currentThreadId = null;
 let latestAnswerMarkdown = "";
 let waitingForApproval = false;
 
@@ -82,7 +84,7 @@ function showWorkflow(data) {
   section.classList.remove("hidden");
 }
 
-function showResult(answer, threadId, isDraft = false) {
+function showResult(answer, threadId, mode = "final") {
   latestAnswerMarkdown = answer || "";
 
   const resultSection = document.getElementById("resultSection");
@@ -92,7 +94,13 @@ function showResult(answer, threadId, isDraft = false) {
 
   renderMarkdown(resultBox, latestAnswerMarkdown);
   threadInfo.textContent = `Thread ID: ${threadId}`;
-  resultTitle.textContent = isDraft ? "Draft Travel Plan" : "Your Final AI Travel Plan";
+  if (mode === "draft") {
+    resultTitle.textContent = "Draft Travel Plan";
+  } else if (mode === "blocked") {
+    resultTitle.textContent = "Travel Request Blocked by Guardrail";
+  } else {
+    resultTitle.textContent = "Your Final AI Travel Plan";
+  }
   resultSection.classList.remove("hidden");
 
   resultSection.scrollIntoView({
@@ -142,7 +150,7 @@ async function sendMessage() {
       },
       body: JSON.stringify({
         message: message,
-        thread_id: currentThreadId
+        thread_id: null
       })
     });
 
@@ -152,17 +160,26 @@ async function sendMessage() {
       throw new Error(data.error || "Something went wrong.");
     }
 
-    currentThreadId = data.thread_id;
-    localStorage.setItem("travel_thread_id", currentThreadId);
-
     showWorkflow(data);
 
-    if (data.requires_approval) {
-      showResult(data.itinerary || data.answer, data.thread_id, true);
+    if (data.guardrail_allowed === false) {
+      hideApproval();
+      currentThreadId = null;
+      const reason = data.guardrail_reason || data.answer ||
+        "TripMate AI can only help with travel-planning requests.";
+      showResult(
+        `Your request was blocked by the travel input guardrail:\n\n${reason}`,
+        data.thread_id,
+        "blocked"
+      );
+    } else if (data.requires_approval) {
+      currentThreadId = data.thread_id;
+      showResult(data.itinerary || data.answer, data.thread_id, "draft");
       showApproval(data);
     } else {
       hideApproval();
-      showResult(data.answer, data.thread_id, false);
+      currentThreadId = null;
+      showResult(data.answer, data.thread_id, "final");
     }
   } catch (error) {
     showError(error.message);
@@ -211,7 +228,8 @@ async function submitApproval(approved) {
 
     showWorkflow(data);
     hideApproval();
-    showResult(data.answer, data.thread_id, false);
+    currentThreadId = null;
+    showResult(data.answer, data.thread_id, "final");
   } catch (error) {
     showError(error.message);
   } finally {
